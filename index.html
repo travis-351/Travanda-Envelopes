@@ -1,1 +1,446 @@
-hello world
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Envelope Budget</title>
+  <link rel="manifest" href="data:application/json;base64,eyJuYW1lIjoiRW52ZWxvcGUgQnVkZ2V0IiwiShort_nameIjoiRW52ZWxvcGVzIiwiSTART_URLIjoiLi8iLCJkaXNwbGF5Ijoic3RhbmRhbG9uZSIsImJhY2tncm91bmRfY29sb3IiOiIjMGYxNzJhIiwiTHRobWVfY29sb3IiOiIjMGYxNzJhIiwiICICONSIjpbXX0=" />
+  
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --success: #4ade80;
+      --warning: #fbbf24;
+      --danger: #f87171;
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      padding-bottom: 100px;
+      line-height: 1.4;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(12px);
+      padding: 16px 20px 12px;
+      border-bottom: 1px solid #334155;
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    h1 { font-size: 1.35rem; font-weight: 700; }
+
+    .available {
+      background: #1e293b;
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-top: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .available strong { color: var(--accent); font-size: 1.15rem; }
+
+    main { padding: 16px 16px 0; max-width: 640px; margin: 0 auto; }
+
+    .envelope-grid {
+      display: grid;
+      gap: 14px;
+    }
+
+    .envelope-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 16px;
+      border: 1px solid #334155;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .envelope-card::before {
+      content: "";
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 5px;
+      background: var(--accent);
+    }
+
+    .env-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 8px;
+    }
+
+    .env-name { font-weight: 600; font-size: 1.05rem; }
+    .env-amounts { text-align: right; }
+    .current { font-size: 1.25rem; font-weight: 700; }
+    .budgeted { font-size: 0.85rem; color: var(--muted); }
+
+    .progress {
+      height: 8px;
+      background: #334155;
+      border-radius: 99px;
+      margin: 10px 0 6px;
+      overflow: hidden;
+    }
+    .progress-bar {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.4s ease;
+    }
+
+    .status {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    /* Bottom navigation */
+    nav {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: #1e293b;
+      border-top: 1px solid #334155;
+      display: flex;
+      justify-content: space-around;
+      padding: 10px 0 calc(10px + env(safe-area-inset-bottom));
+      z-index: 40;
+    }
+    nav button {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 0.75rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 12px;
+      cursor: pointer;
+    }
+    nav button.active { color: var(--accent); }
+    nav svg { width: 22px; height: 22px; }
+
+    /* FAB */
+    .fab {
+      position: fixed;
+      bottom: 90px;
+      right: 20px;
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      font-size: 28px;
+      font-weight: 700;
+      box-shadow: 0 8px 24px rgba(56, 189, 248, 0.35);
+      z-index: 45;
+      cursor: pointer;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal {
+      background: var(--card);
+      width: 100%;
+      max-width: 420px;
+      border-radius: 20px 20px 0 0;
+      padding: 24px 20px 32px;
+      max-height: 85dvh;
+      overflow-y: auto;
+    }
+
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    input, select, textarea {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 12px 14px;
+      color: var(--text);
+      font-size: 1rem;
+      margin-bottom: 16px;
+    }
+
+    .btn-row { display: flex; gap: 10px; margin-top: 8px; }
+    button.primary {
+      flex: 1;
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      border-radius: 12px;
+      padding: 14px;
+      font-weight: 600;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    button.secondary {
+      flex: 1;
+      background: transparent;
+      border: 1px solid #475569;
+      color: var(--text);
+      border-radius: 12px;
+      padding: 14px;
+      cursor: pointer;
+    }
+
+    /* High-five celebration */
+    #highfive-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.85);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      flex-direction: column;
+      gap: 16px;
+    }
+    #highfive-overlay.show { display: flex; }
+    #highfive-img {
+      width: min(280px, 70vw);
+      animation: highfive 0.9s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes highfive {
+      0%   { transform: scale(0.3) rotate(-15deg); opacity: 0; }
+      60%  { transform: scale(1.15) rotate(5deg); }
+      100% { transform: scale(1) rotate(0); opacity: 1; }
+    }
+    .highfive-text {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--accent);
+      animation: fadeUp 0.6s 0.3s both;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Auth screen */
+    #auth-screen {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      z-index: 300;
+      padding: 24px;
+      text-align: center;
+    }
+    #auth-screen.hidden { display: none; }
+
+    .hidden { display: none !important; }
+
+    /* Reports */
+    .report-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Auth Screen -->
+  <div id="auth-screen">
+    <div style="font-size: 3rem;">🦊🦦</div>
+    <h1>Envelope Budget</h1>
+    <p style="color: var(--muted); max-width: 280px;">Sign in with the Google account that has access to your private budget sheet.</p>
+    <button id="authorize_button" class="primary" style="width: 220px; padding: 14px;">Sign in with Google</button>
+    <p id="auth-error" style="color: var(--danger); font-size: 0.9rem;"></p>
+  </div>
+
+  <!-- Main App -->
+  <div id="app" class="hidden">
+    <header>
+      <div class="header-top">
+        <h1>Envelopes</h1>
+        <button id="signout_button" style="background:none;border:none;color:var(--muted);font-size:0.85rem;cursor:pointer;">Sign out</button>
+      </div>
+      <div class="available">
+        <span>Available to budget</span>
+        <strong id="available-amount">$0.00</strong>
+      </div>
+    </header>
+
+    <main>
+      <!-- Envelopes View -->
+      <section id="view-envelopes">
+        <div class="envelope-grid" id="envelope-list"></div>
+      </section>
+
+      <!-- Transactions View -->
+      <section id="view-transactions" class="hidden">
+        <div id="transaction-list"></div>
+      </section>
+
+      <!-- Reports View -->
+      <section id="view-reports" class="hidden">
+        <div class="report-card">
+          <h3 style="margin-bottom:10px;">This Month Overview</h3>
+          <div id="report-summary"></div>
+        </div>
+        <div class="report-card">
+          <h3 style="margin-bottom:10px;">Spending by Envelope</h3>
+          <div id="report-by-envelope"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Nav -->
+    <nav>
+      <button class="active" data-view="envelopes">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        Envelopes
+      </button>
+      <button data-view="transactions">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        Activity
+      </button>
+      <button data-view="reports">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+        Reports
+      </button>
+    </nav>
+
+    <button class="fab" id="fab">+</button>
+  </div>
+
+  <!-- High-five Overlay -->
+  <div id="highfive-overlay">
+    <img id="highfive-img" src="fox-otter-highfive.jpg" alt="Fox and Otter high-five" />
+    <div class="highfive-text">Nice one!</div>
+  </div>
+
+  <!-- Add Transaction Modal -->
+  <div class="modal-backdrop" id="modal-transaction">
+    <div class="modal">
+      <h2 style="margin-bottom:20px;">Add Transaction</h2>
+      <label>Type</label>
+      <select id="txn-type">
+        <option value="spend">Spend</option>
+        <option value="fill">Fill Envelope</option>
+        <option value="transfer">Transfer</option>
+      </select>
+
+      <div id="txn-envelope-group">
+        <label>Envelope</label>
+        <select id="txn-envelope"></select>
+      </div>
+
+      <div id="txn-to-group" class="hidden">
+        <label>To Envelope</label>
+        <select id="txn-to-envelope"></select>
+      </div>
+
+      <label>Amount</label>
+      <input type="number" id="txn-amount" step="0.01" min="0.01" placeholder="0.00" />
+
+      <label>Note (optional)</label>
+      <input type="text" id="txn-note" placeholder="e.g. Publix, gas station..." />
+
+      <div class="btn-row">
+        <button class="secondary" onclick="closeModal('modal-transaction')">Cancel</button>
+        <button class="primary" id="save-txn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Envelope Modal -->
+  <div class="modal-backdrop" id="modal-envelope">
+    <div class="modal">
+      <h2 style="margin-bottom:20px;">New Envelope</h2>
+      <label>Name</label>
+      <input type="text" id="env-name" placeholder="e.g. Groceries" />
+      <label>Monthly Budget</label>
+      <input type="number" id="env-budget" step="0.01" min="0" placeholder="0.00" />
+      <div class="btn-row">
+        <button class="secondary" onclick="closeModal('modal-envelope')">Cancel</button>
+        <button class="primary" id="save-env">Create</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Action Sheet for FAB -->
+  <div class="modal-backdrop" id="modal-actions">
+    <div class="modal" style="padding-bottom:40px;">
+      <button class="primary" style="margin-bottom:12px;" onclick="openTransactionModal()">Add Transaction</button>
+      <button class="primary" style="margin-bottom:12px;background:#4ade80;color:#0f172a;" onclick="openEnvelopeModal()">New Envelope</button>
+      <button class="secondary" onclick="closeModal('modal-actions')">Cancel</button>
+    </div>
+  </div>
+
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://apis.google.com/js/api.js" async defer></script>
+
+  <script>
+    // ========== CONFIG - REPLACE THESE ==========
+    const CLIENT_ID = 'YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com';
+    const SPREADSHEET_ID = 'YOUR_SPREADSHEET_ID_HERE';
+    const SCOPES = 'https://www.googleapis.com/auth/spreadsheets';
+    // ============================================
+
+    let tokenClient;
+    let gapiInited = false;
+    let gisInited = false;
+    let envelopes = [];
+    let transactions = [];
+
+    // ---------- Auth ----------
+    function gapiLoaded() {
+      gapi.load('client', initializeGapiClient);
+    }
+
+    async function initializeGapiClient() {
+      await gapi.client.init({
+        discoveryDocs: ['https://sheets.googleapis.com/$discovery/rest?version=v4'],
+      });
+      gapiInited = true;
+      maybeEnableButtons();
+    }
+
+    function gisLoaded() {
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID,
+        scope: SCOPES,
+        callback: '',
+      });
+      gisInited = true;
+      maybeEnableButtons();
+    }
