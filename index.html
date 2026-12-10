@@ -409,17 +409,141 @@
   <script src="https://apis.google.com/js/api.js" async defer></script>
 
   <script>
-    console.log("Script started");
+    console.log("App script starting...");
   
-    const CLIENT_ID = 'PASTE_YOUR_REAL_CLIENT_ID_HERE.apps.googleusercontent.com';
-    const SPREADSHEET_ID = 'PASTE_YOUR_SPREADSHEET_ID_HERE';
+    // ========== CONFIG - PUT YOUR REAL VALUES HERE ==========
+    const CLIENT_ID = '52624255049-dni92iofo94sd3k5320fd4j05ddp8jg3.apps.googleusercontent.com';
+    const SPREADSHEET_ID = '1ykOV8uBp34E0bVoD9E8wAILx5_5i3Kq_xeyf4fkHfFw';
+    const SCOPES = 'https://www.googleapis.com/auth/spreadsheets';
+    // ========================================================
   
-    document.getElementById('authorize_button').addEventListener('click', function() {
-      console.log("Button was clicked");
-      alert("Button click detected! CLIENT_ID starts with: " + CLIENT_ID.substring(0, 12));
+    let tokenClient = null;
+    let gapiReady = false;
+    let gisReady = false;
+  
+    function showStatus(msg) {
+      const el = document.getElementById('auth-error');
+      if (el) el.textContent = msg;
+      console.log(msg);
+    }
+  
+    function onLibrariesReady() {
+      if (gapiReady && gisReady) {
+        showStatus("Ready — click Sign in with Google");
+        document.getElementById('authorize_button').onclick = handleAuthClick;
+      }
+    }
+  
+    // ---- Load Google Identity Services ----
+    const gisScript = document.createElement('script');
+    gisScript.src = 'https://accounts.google.com/gsi/client';
+    gisScript.async = true;
+    gisScript.onload = () => {
+      try {
+        tokenClient = google.accounts.oauth2.initTokenClient({
+          client_id: CLIENT_ID,
+          scope: SCOPES,
+          callback: '', // set later
+        });
+        gisReady = true;
+        console.log("GIS ready");
+        onLibrariesReady();
+      } catch (err) {
+        showStatus("GIS error: " + err.message);
+        console.error(err);
+      }
+    };
+    document.head.appendChild(gisScript);
+  
+    // ---- Load GAPI ----
+    const gapiScript = document.createElement('script');
+    gapiScript.src = 'https://apis.google.com/js/api.js';
+    gapiScript.async = true;
+    gapiScript.onload = () => {
+      gapi.load('client', async () => {
+        try {
+          await gapi.client.init({
+            discoveryDocs: ['https://sheets.googleapis.com/$discovery/rest?version=v4'],
+          });
+          gapiReady = true;
+          console.log("GAPI ready");
+          onLibrariesReady();
+        } catch (err) {
+          showStatus("GAPI error: " + err.message);
+          console.error(err);
+        }
+      });
+    };
+    document.head.appendChild(gapiScript);
+  
+    // ---- Auth handlers ----
+    function handleAuthClick() {
+      showStatus("Opening Google sign-in...");
+  
+      tokenClient.callback = async (resp) => {
+        if (resp.error) {
+          showStatus("Sign-in failed: " + resp.error);
+          console.error(resp);
+          return;
+        }
+  
+        // Success
+        document.getElementById('auth-screen').classList.add('hidden');
+        document.getElementById('app').classList.remove('hidden');
+        showStatus("");
+        await loadData();
+      };
+  
+      tokenClient.requestAccessToken({ prompt: 'consent' });
+    }
+  
+    document.getElementById('signout_button')?.addEventListener('click', () => {
+      const token = gapi.client.getToken();
+      if (token) {
+        google.accounts.oauth2.revoke(token.access_token);
+        gapi.client.setToken('');
+      }
+      document.getElementById('app').classList.add('hidden');
+      document.getElementById('auth-screen').classList.remove('hidden');
+      showStatus("Signed out");
     });
   
-    console.log("Click handler attached");
+    // ---- Data loading (basic version) ----
+    async function loadData() {
+      showStatus("Loading envelopes...");
+      try {
+        const res = await gapi.client.sheets.spreadsheets.values.get({
+          spreadsheetId: SPREADSHEET_ID,
+          range: 'Envelopes!A2:F',
+        });
+  
+        const rows = res.result.values || [];
+        console.log("Loaded rows:", rows);
+  
+        // Simple display for now
+        const list = document.getElementById('envelope-list');
+        if (list) {
+          list.innerHTML = rows.map(row => `
+            <div class="envelope-card">
+              <div class="env-header">
+                <div class="env-name">${row[1] || 'Unnamed'}</div>
+                <div class="env-amounts">
+                  <div class="current">$${parseFloat(row[3] || 0).toFixed(2)}</div>
+                  <div class="budgeted">of $${parseFloat(row[2] || 0).toFixed(2)}</div>
+                </div>
+              </div>
+            </div>
+          `).join('');
+        }
+  
+        showStatus("");
+      } catch (err) {
+        showStatus("Error loading data: " + err.message);
+        console.error(err);
+      }
+    }
+  
+    console.log("Script loaded successfully");
   </script>
 </body>
 </html>
