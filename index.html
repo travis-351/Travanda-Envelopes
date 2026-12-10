@@ -413,33 +413,115 @@
     const CLIENT_ID = '52624255049-dni92iofo94sd3k5320fd4j05ddp8jg3.apps.googleusercontent.com';
     const SPREADSHEET_ID = '1ykOV8uBp34E0bVoD9E8wAILx5_5i3Kq_xeyf4fkHfFw';
     const SCOPES = 'https://www.googleapis.com/auth/spreadsheets';
-    // ============================================
-
-    let tokenClient;
+    // =======================
+    
+    let tokenClient = null;
     let gapiInited = false;
     let gisInited = false;
-    let envelopes = [];
-    let transactions = [];
 
-    // ---------- Auth ----------
-    function gapiLoaded() {
-      gapi.load('client', initializeGapiClient);
+    function updateAuthStatus(msg) {
+      const el = document.getElementById('auth-error');
+      if (el) el.textContent = msg;
+      console.log(msg);
     }
 
-    async function initializeGapiClient() {
-      await gapi.client.init({
-        discoveryDocs: ['https://sheets.googleapis.com/$discovery/rest?version=v4'],
-      });
-      gapiInited = true;
-      maybeEnableButtons();
+    function maybeEnableButtons() {
+      if (gapiInited && gisInited) {
+        updateAuthStatus('Ready — click Sign in');
+        const btn = document.getElementById('authorize_button');
+        if (btn) {
+          btn.onclick = handleAuthClick;
+          btn.disabled = false;
+        }
+      }
     }
 
-    function gisLoaded() {
-      tokenClient = google.accounts.oauth2.initTokenClient({
-        client_id: CLIENT_ID,
-        scope: SCOPES,
-        callback: '',
-      });
-      gisInited = true;
-      maybeEnableButtons();
+    function handleAuthClick() {
+      updateAuthStatus('Opening Google sign-in...');
+      if (!tokenClient) {
+        updateAuthStatus('Error: Google library not ready. Please refresh the page.');
+        return;
+      }
+
+      tokenClient.callback = async (resp) => {
+        if (resp.error !== undefined) {
+          updateAuthStatus('Sign-in error: ' + (resp.error || 'Unknown error'));
+          console.error(resp);
+          return;
+        }
+        document.getElementById('auth-screen').classList.add('hidden');
+        document.getElementById('app').classList.remove('hidden');
+        updateAuthStatus('');
+        await loadData();
+      };
+
+      if (gapi.client.getToken() === null) {
+        tokenClient.requestAccessToken({ prompt: 'consent' });
+      } else {
+        tokenClient.requestAccessToken({ prompt: '' });
+      }
     }
+
+    function handleSignoutClick() {
+      const token = gapi.client.getToken();
+      if (token !== null) {
+        google.accounts.oauth2.revoke(token.access_token);
+        gapi.client.setToken('');
+      }
+      document.getElementById('app').classList.add('hidden');
+      document.getElementById('auth-screen').classList.remove('hidden');
+      updateAuthStatus('Signed out');
+    }
+
+    // Load the Google libraries more reliably
+    function loadGoogleLibraries() {
+      // Google Identity Services
+      const gis = document.createElement('script');
+      gis.src = 'https://accounts.google.com/gsi/client';
+      gis.async = true;
+      gis.defer = true;
+      gis.onload = () => {
+        try {
+          tokenClient = google.accounts.oauth2.initTokenClient({
+            client_id: CLIENT_ID,
+            scope: SCOPES,
+            callback: '', // set later
+          });
+          gisInited = true;
+          maybeEnableButtons();
+        } catch (err) {
+          updateAuthStatus('GIS init error: ' + err.message);
+          console.error(err);
+        }
+      };
+      gis.onerror = () => updateAuthStatus('Failed to load Google Identity Services');
+      document.head.appendChild(gis);
+
+      // GAPI
+      const gapiScript = document.createElement('script');
+      gapiScript.src = 'https://apis.google.com/js/api.js';
+      gapiScript.async = true;
+      gapiScript.defer = true;
+      gapiScript.onload = () => {
+        gapi.load('client', async () => {
+          try {
+            await gapi.client.init({
+              discoveryDocs: ['https://sheets.googleapis.com/$discovery/rest?version=v4'],
+            });
+            gapiInited = true;
+            maybeEnableButtons();
+          } catch (err) {
+            updateAuthStatus('GAPI init error: ' + err.message);
+            console.error(err);
+          }
+        });
+      };
+      gapiScript.onerror = () => updateAuthStatus('Failed to load Google API client');
+      document.head.appendChild(gapiScript);
+    }
+
+    // Start loading
+    loadGoogleLibraries();
+
+    // Make sure the sign-out button works
+    document.getElementById('signout_button')?.addEventListener('click', handleSignoutClick);
