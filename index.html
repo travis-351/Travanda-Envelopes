@@ -409,141 +409,408 @@
   <script src="https://apis.google.com/js/api.js" async defer></script>
 
   <script>
-    console.log("App script starting...");
+    console.log("Full app script loading...");
   
-    // ========== CONFIG - PUT YOUR REAL VALUES HERE ==========
-    const CLIENT_ID = '52624255049-dni92iofo94sd3k5320fd4j05ddp8jg3.apps.googleusercontent.com';
-    const SPREADSHEET_ID = '1ykOV8uBp34E0bVoD9E8wAILx5_5i3Kq_xeyf4fkHfFw';
-    const SCOPES = 'https://www.googleapis.com/auth/spreadsheets';
-    // ========================================================
+    // ========== CONFIG - REPLACE WITH YOUR REAL VALUES ==========
+    const CLIENT_ID = 'YOUR_CLIENT_ID.apps.googleusercontent.com';
+    const SPREADSHEET_ID = 'YOUR_SPREADSHEET_ID';
+    const SCOPES = 'https://www.googleapis.com/auth/spreadsheets';
+    // ============================================================
   
-    let tokenClient = null;
-    let gapiReady = false;
-    let gisReady = false;
+    let tokenClient = null;
+    let gapiReady = false;
+    let gisReady = false;
+    let envelopes = [];
+    let transactions = [];
   
-    function showStatus(msg) {
-      const el = document.getElementById('auth-error');
-      if (el) el.textContent = msg;
-      console.log(msg);
-    }
+    // ---------- Helpers ----------
+    function showStatus(msg) {
+      const el = document.getElementById('auth-error');
+      if (el) el.textContent = msg || '';
+      console.log(msg);
+    }
   
-    function onLibrariesReady() {
-      if (gapiReady && gisReady) {
-        showStatus("Ready — click Sign in with Google");
-        document.getElementById('authorize_button').onclick = handleAuthClick;
-      }
-    }
+    function $(id) { return document.getElementById(id); }
   
-    // ---- Load Google Identity Services ----
-    const gisScript = document.createElement('script');
-    gisScript.src = 'https://accounts.google.com/gsi/client';
-    gisScript.async = true;
-    gisScript.onload = () => {
-      try {
-        tokenClient = google.accounts.oauth2.initTokenClient({
-          client_id: CLIENT_ID,
-          scope: SCOPES,
-          callback: '', // set later
-        });
-        gisReady = true;
-        console.log("GIS ready");
-        onLibrariesReady();
-      } catch (err) {
-        showStatus("GIS error: " + err.message);
-        console.error(err);
-      }
-    };
-    document.head.appendChild(gisScript);
+    function formatMoney(n) {
+      return '$' + (parseFloat(n) || 0).toFixed(2);
+    }
   
-    // ---- Load GAPI ----
-    const gapiScript = document.createElement('script');
-    gapiScript.src = 'https://apis.google.com/js/api.js';
-    gapiScript.async = true;
-    gapiScript.onload = () => {
-      gapi.load('client', async () => {
-        try {
-          await gapi.client.init({
-            discoveryDocs: ['https://sheets.googleapis.com/$discovery/rest?version=v4'],
-          });
-          gapiReady = true;
-          console.log("GAPI ready");
-          onLibrariesReady();
-        } catch (err) {
-          showStatus("GAPI error: " + err.message);
-          console.error(err);
-        }
-      });
-    };
-    document.head.appendChild(gapiScript);
+    // ---------- Google Libraries ----------
+    function onLibrariesReady() {
+      if (gapiReady && gisReady) {
+        showStatus('Ready — click Sign in with Google');
+        $('authorize_button').onclick = handleAuthClick;
+      }
+    }
   
-    // ---- Auth handlers ----
-    function handleAuthClick() {
-      showStatus("Opening Google sign-in...");
+    // GIS
+    const gisScript = document.createElement('script');
+    gisScript.src = 'https://accounts.google.com/gsi/client';
+    gisScript.async = true;
+    gisScript.onload = () => {
+      try {
+        tokenClient = google.accounts.oauth2.initTokenClient({
+          client_id: CLIENT_ID,
+          scope: SCOPES,
+          callback: '',
+        });
+        gisReady = true;
+        onLibrariesReady();
+      } catch (err) {
+        showStatus('GIS error: ' + err.message);
+      }
+    };
+    document.head.appendChild(gisScript);
   
-      tokenClient.callback = async (resp) => {
-        if (resp.error) {
-          showStatus("Sign-in failed: " + resp.error);
-          console.error(resp);
-          return;
-        }
+    // GAPI
+    const gapiScript = document.createElement('script');
+    gapiScript.src = 'https://apis.google.com/js/api.js';
+    gapiScript.async = true;
+    gapiScript.onload = () => {
+      gapi.load('client', async () => {
+        try {
+          await gapi.client.init({
+            discoveryDocs: ['https://sheets.googleapis.com/$discovery/rest?version=v4'],
+          });
+          gapiReady = true;
+          onLibrariesReady();
+        } catch (err) {
+          showStatus('GAPI error: ' + err.message);
+        }
+      });
+    };
+    document.head.appendChild(gapiScript);
   
-        // Success
-        document.getElementById('auth-screen').classList.add('hidden');
-        document.getElementById('app').classList.remove('hidden');
-        showStatus("");
-        await loadData();
-      };
+    // ---------- Auth ----------
+    function handleAuthClick() {
+      showStatus('Opening Google sign-in...');
+      tokenClient.callback = async (resp) => {
+        if (resp.error) {
+          showStatus('Sign-in failed: ' + resp.error);
+          return;
+        }
+        $('auth-screen').classList.add('hidden');
+        $('app').classList.remove('hidden');
+        showStatus('');
+        await loadData();
+      };
+      tokenClient.requestAccessToken({ prompt: 'consent' });
+    }
   
-      tokenClient.requestAccessToken({ prompt: 'consent' });
-    }
+    $('signout_button')?.addEventListener('click', () => {
+      const token = gapi.client.getToken();
+      if (token) {
+        google.accounts.oauth2.revoke(token.access_token);
+        gapi.client.setToken('');
+      }
+      $('app').classList.add('hidden');
+      $('auth-screen').classList.remove('hidden');
+      showStatus('Signed out');
+    });
   
-    document.getElementById('signout_button')?.addEventListener('click', () => {
-      const token = gapi.client.getToken();
-      if (token) {
-        google.accounts.oauth2.revoke(token.access_token);
-        gapi.client.setToken('');
-      }
-      document.getElementById('app').classList.add('hidden');
-      document.getElementById('auth-screen').classList.remove('hidden');
-      showStatus("Signed out");
-    });
+    // ---------- Data ----------
+    async function loadData() {
+      try {
+        showStatus('Loading data...');
   
-    // ---- Data loading (basic version) ----
-    async function loadData() {
-      showStatus("Loading envelopes...");
-      try {
-        const res = await gapi.client.sheets.spreadsheets.values.get({
-          spreadsheetId: SPREADSHEET_ID,
-          range: 'Envelopes!A2:F',
-        });
+        const [envRes, txnRes] = await Promise.all([
+          gapi.client.sheets.spreadsheets.values.get({
+            spreadsheetId: SPREADSHEET_ID,
+            range: 'Envelopes!A2:F'
+          }),
+          gapi.client.sheets.spreadsheets.values.get({
+            spreadsheetId: SPREADSHEET_ID,
+            range: 'Transactions!A2:G'
+          })
+        ]);
   
-        const rows = res.result.values || [];
-        console.log("Loaded rows:", rows);
+        envelopes = (envRes.result.values || []).map(r => ({
+          id: r[0],
+          name: r[1] || 'Unnamed',
+          budgeted: parseFloat(r[2]) || 0,
+          current: parseFloat(r[3]) || 0,
+          order: parseInt(r[4]) || 0,
+          color: r[5] || '#38bdf8'
+        })).sort((a, b) => a.order - b.order);
   
-        // Simple display for now
-        const list = document.getElementById('envelope-list');
-        if (list) {
-          list.innerHTML = rows.map(row => `
-            <div class="envelope-card">
-              <div class="env-header">
-                <div class="env-name">${row[1] || 'Unnamed'}</div>
-                <div class="env-amounts">
-                  <div class="current">$${parseFloat(row[3] || 0).toFixed(2)}</div>
-                  <div class="budgeted">of $${parseFloat(row[2] || 0).toFixed(2)}</div>
-                </div>
-              </div>
-            </div>
-          `).join('');
-        }
+        transactions = (txnRes.result.values || []).map(r => ({
+          id: r[0],
+          date: r[1],
+          envelope_id: r[2],
+          type: r[3],
+          amount: parseFloat(r[4]) || 0,
+          note: r[5] || '',
+          by: r[6] || ''
+        })).reverse();
   
-        showStatus("");
-      } catch (err) {
-        showStatus("Error loading data: " + err.message);
-        console.error(err);
-      }
-    }
+        renderEnvelopes();
+        renderTransactions();
+        renderReports();
+        updateAvailable();
+        showStatus('');
+      } catch (err) {
+        showStatus('Load error: ' + err.message);
+        console.error(err);
+      }
+    }
   
-    console.log("Script loaded successfully");
+    function updateAvailable() {
+      const total = envelopes.reduce((sum, e) => sum + e.current, 0);
+      const el = $('available-amount');
+      if (el) el.textContent = formatMoney(total);
+    }
+  
+    // ---------- Render ----------
+    function renderEnvelopes() {
+      const list = $('envelope-list');
+      if (!list) return;
+      list.innerHTML = '';
+  
+      if (envelopes.length === 0) {
+        list.innerHTML = '<p style="color:var(--muted);text-align:center;padding:40px 0;">No envelopes yet. Tap + to create one.</p>';
+        return;
+      }
+  
+      envelopes.forEach(env => {
+        const pct = env.budgeted > 0 ? Math.min(100, (env.current / env.budgeted) * 100) : 0;
+        let barColor = '#4ade80';
+        if (pct < 25) barColor = '#f87171';
+        else if (pct < 50) barColor = '#fbbf24';
+  
+        const card = document.createElement('div');
+        card.className = 'envelope-card';
+        card.innerHTML = `
+          <div class="env-header">
+            <div class="env-name">${env.name}</div>
+            <div class="env-amounts">
+              <div class="current">${formatMoney(env.current)}</div>
+              <div class="budgeted">of ${formatMoney(env.budgeted)}</div>
+            </div>
+          </div>
+          <div class="progress">
+            <div class="progress-bar" style="width:${pct}%;background:${barColor}"></div>
+          </div>
+          <div class="status">${pct.toFixed(0)}% remaining</div>
+        `;
+        list.appendChild(card);
+      });
+    }
+  
+    function renderTransactions() {
+      const list = $('transaction-list');
+      if (!list) return;
+      list.innerHTML = '';
+  
+      if (transactions.length === 0) {
+        list.innerHTML = '<p style="color:var(--muted);text-align:center;padding:40px 0;">No transactions yet</p>';
+        return;
+      }
+  
+      transactions.slice(0, 40).forEach(t => {
+        const env = envelopes.find(e => e.id === t.envelope_id);
+        const name = env ? env.name : t.envelope_id;
+        const isSpend = t.type === 'spend';
+        const color = isSpend ? 'var(--danger)' : 'var(--success)';
+        const sign = isSpend ? '−' : '+';
+  
+        const div = document.createElement('div');
+        div.className = 'envelope-card';
+        div.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <div style="font-weight:600;">${name}</div>
+              <div style="font-size:0.85rem;color:var(--muted);">${t.date} · ${t.note || t.type}</div>
+            </div>
+            <div style="font-weight:700;color:${color};">${sign}${formatMoney(t.amount)}</div>
+          </div>
+        `;
+        list.appendChild(div);
+      });
+    }
+  
+    function renderReports() {
+      const spends = transactions.filter(t => t.type === 'spend');
+      const totalSpent = spends.reduce((s, t) => s + t.amount, 0);
+  
+      const summary = $('report-summary');
+      if (summary) {
+        summary.innerHTML = `
+          <p>Total spent: <strong>${formatMoney(totalSpent)}</strong></p>
+          <p style="margin-top:8px;color:var(--muted);font-size:0.9rem;">${spends.length} transactions</p>
+        `;
+      }
+  
+      const byEnv = {};
+      spends.forEach(t => {
+        byEnv[t.envelope_id] = (byEnv[t.envelope_id] || 0) + t.amount;
+      });
+  
+      let html = '';
+      Object.entries(byEnv).forEach(([id, amt]) => {
+        const env = envelopes.find(e => e.id === id);
+        html += `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #334155;">
+          <span>${env ? env.name : id}</span>
+          <strong>${formatMoney(amt)}</strong>
+        </div>`;
+      });
+  
+      const byEnvEl = $('report-by-envelope');
+      if (byEnvEl) byEnvEl.innerHTML = html || '<p style="color:var(--muted);">No spending yet</p>';
+    }
+  
+    // ---------- Navigation ----------
+    document.querySelectorAll('nav button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const view = btn.dataset.view;
+        $('view-envelopes').classList.toggle('hidden', view !== 'envelopes');
+        $('view-transactions').classList.toggle('hidden', view !== 'transactions');
+        $('view-reports').classList.toggle('hidden', view !== 'reports');
+      });
+    });
+  
+    // ---------- FAB & Modals ----------
+    $('fab')?.addEventListener('click', () => {
+      $('modal-actions').classList.add('show');
+    });
+  
+    window.closeModal = function(id) {
+      $(id)?.classList.remove('show');
+    };
+  
+    window.openTransactionModal = function() {
+      closeModal('modal-actions');
+      const sel = $('txn-envelope');
+      const selTo = $('txn-to-envelope');
+      if (!sel) return;
+  
+      sel.innerHTML = '';
+      selTo.innerHTML = '';
+      envelopes.forEach(e => {
+        sel.innerHTML += `<option value="${e.id}">${e.name}</option>`;
+        selTo.innerHTML += `<option value="${e.id}">${e.name}</option>`;
+      });
+  
+      $('txn-type').value = 'spend';
+      $('txn-amount').value = '';
+      $('txn-note').value = '';
+      updateTxnForm();
+      $('modal-transaction').classList.add('show');
+    };
+  
+    window.openEnvelopeModal = function() {
+      closeModal('modal-actions');
+      $('env-name').value = '';
+      $('env-budget').value = '';
+      $('modal-envelope').classList.add('show');
+    };
+  
+    $('txn-type')?.addEventListener('change', updateTxnForm);
+    function updateTxnForm() {
+      const type = $('txn-type').value;
+      $('txn-to-group').classList.toggle('hidden', type !== 'transfer');
+    }
+  
+    // Save Transaction
+    $('save-txn')?.addEventListener('click', async () => {
+      const type = $('txn-type').value;
+      const envelopeId = $('txn-envelope').value;
+      const toId = $('txn-to-envelope').value;
+      const amount = parseFloat($('txn-amount').value);
+      const note = $('txn-note').value.trim();
+  
+      if (!amount || amount <= 0) {
+        alert('Please enter a valid amount');
+        return;
+      }
+  
+      const env = envelopes.find(e => e.id === envelopeId);
+      if (!env) return;
+  
+      // Update local balances
+      if (type === 'spend') {
+        env.current = Math.max(0, env.current - amount);
+      } else if (type === 'fill') {
+        env.current += amount;
+      } else if (type === 'transfer') {
+        const toEnv = envelopes.find(e => e.id === toId);
+        if (!toEnv) return;
+        env.current = Math.max(0, env.current - amount);
+        toEnv.current += amount;
+      }
+  
+      const id = 'txn_' + Date.now();
+      const date = new Date().toISOString().slice(0, 10);
+  
+      try {
+        // Append transaction
+        await gapi.client.sheets.spreadsheets.values.append({
+          spreadsheetId: SPREADSHEET_ID,
+          range: 'Transactions!A:G',
+          valueInputOption: 'USER_ENTERED',
+          resource: { values: [[id, date, envelopeId, type, amount, note, 'User']] }
+        });
+  
+        // Update envelope balances
+        const values = envelopes.map(e => [e.id, e.name, e.budgeted, e.current, e.order, e.color]);
+        await gapi.client.sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_ID,
+          range: 'Envelopes!A2:F',
+          valueInputOption: 'USER_ENTERED',
+          resource: { values }
+        });
+  
+        closeModal('modal-transaction');
+        showHighFive();
+        await loadData();
+      } catch (err) {
+        alert('Error saving: ' + err.message);
+        console.error(err);
+      }
+    });
+  
+    // Save new Envelope
+    $('save-env')?.addEventListener('click', async () => {
+      const name = $('env-name').value.trim();
+      const budget = parseFloat($('env-budget').value) || 0;
+      if (!name) {
+        alert('Name is required');
+        return;
+      }
+  
+      const id = 'env_' + Date.now();
+      const order = envelopes.length + 1;
+      const colors = ['#38bdf8', '#4ade80', '#f472b6', '#fbbf24', '#a78bfa', '#fb7185'];
+      const color = colors[envelopes.length % colors.length];
+  
+      try {
+        await gapi.client.sheets.spreadsheets.values.append({
+          spreadsheetId: SPREADSHEET_ID,
+          range: 'Envelopes!A:F',
+          valueInputOption: 'USER_ENTERED',
+          resource: { values: [[id, name, budget, budget, order, color]] }
+        });
+  
+        closeModal('modal-envelope');
+        await loadData();
+      } catch (err) {
+        alert('Error creating envelope: ' + err.message);
+        console.error(err);
+      }
+    });
+  
+    // High-five celebration
+    function showHighFive() {
+      const overlay = $('highfive-overlay');
+      if (overlay) {
+        overlay.classList.add('show');
+        setTimeout(() => overlay.classList.remove('show'), 1800);
+      }
+    }
+  
+    console.log("Full app script ready");
   </script>
 </body>
 </html>
