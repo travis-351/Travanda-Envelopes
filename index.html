@@ -422,8 +422,8 @@
     let gisReady = false;
     let envelopes = [];
     let transactions = [];
+    let filteredTransactions = [];
   
-    // ---------- Helpers ----------
     function showStatus(msg) {
       const el = document.getElementById('auth-error');
       if (el) el.textContent = msg || '';
@@ -431,10 +431,7 @@
     }
   
     function $(id) { return document.getElementById(id); }
-  
-    function formatMoney(n) {
-      return '$' + (parseFloat(n) || 0).toFixed(2);
-    }
+    function formatMoney(n) { return '$' + (parseFloat(n) || 0).toFixed(2); }
   
     // ---------- Google Libraries ----------
     function onLibrariesReady() {
@@ -444,7 +441,6 @@
       }
     }
   
-    // GIS
     const gisScript = document.createElement('script');
     gisScript.src = 'https://accounts.google.com/gsi/client';
     gisScript.async = true;
@@ -463,7 +459,6 @@
     };
     document.head.appendChild(gisScript);
   
-    // GAPI
     const gapiScript = document.createElement('script');
     gapiScript.src = 'https://apis.google.com/js/api.js';
     gapiScript.async = true;
@@ -544,10 +539,13 @@
           by: r[6] || ''
         })).reverse();
   
+        filteredTransactions = [...transactions];
+  
         renderEnvelopes();
         renderTransactions();
         renderReports();
         updateAvailable();
+        populateFilterDropdown();
         showStatus('');
       } catch (err) {
         showStatus('Load error: ' + err.message);
@@ -561,7 +559,7 @@
       if (el) el.textContent = formatMoney(total);
     }
   
-    // ---------- Render ----------
+    // ---------- Render Envelopes (with color icons + click to add transaction) ----------
     function renderEnvelopes() {
       const list = $('envelope-list');
       if (!list) return;
@@ -580,9 +578,15 @@
   
         const card = document.createElement('div');
         card.className = 'envelope-card';
+        card.style.cursor = 'pointer';
+        card.onclick = () => openTransactionModal(env.id);   // Click envelope → add transaction
+  
         card.innerHTML = `
           <div class="env-header">
-            <div class="env-name">${env.name}</div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div style="width:18px;height:18px;border-radius:50%;background:${env.color};flex-shrink:0;"></div>
+              <div class="env-name">${env.name}</div>
+            </div>
             <div class="env-amounts">
               <div class="current">${formatMoney(env.current)}</div>
               <div class="budgeted">of ${formatMoney(env.budgeted)}</div>
@@ -597,17 +601,38 @@
       });
     }
   
+    // ---------- Render Transactions (with filters) ----------
     function renderTransactions() {
       const list = $('transaction-list');
       if (!list) return;
       list.innerHTML = '';
   
-      if (transactions.length === 0) {
-        list.innerHTML = '<p style="color:var(--muted);text-align:center;padding:40px 0;">No transactions yet</p>';
+      // Filter UI
+      let filterHtml = `
+        <div style="background:var(--card);padding:14px;border-radius:12px;margin-bottom:16px;border:1px solid #334155;">
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <select id="filter-envelope" style="flex:1;min-width:140px;">
+              <option value="">All Envelopes</option>
+            </select>
+            <input type="date" id="filter-from" style="flex:1;min-width:130px;" />
+            <input type="date" id="filter-to" style="flex:1;min-width:130px;" />
+            <button class="secondary" style="padding:10px 14px;" onclick="applyFilters()">Filter</button>
+            <button class="secondary" style="padding:10px 14px;" onclick="clearFilters()">Clear</button>
+          </div>
+        </div>
+      `;
+  
+      list.innerHTML = filterHtml;
+  
+      const container = document.createElement('div');
+      list.appendChild(container);
+  
+      if (filteredTransactions.length === 0) {
+        container.innerHTML = '<p style="color:var(--muted);text-align:center;padding:40px 0;">No transactions match the filters</p>';
         return;
       }
   
-      transactions.slice(0, 40).forEach(t => {
+      filteredTransactions.slice(0, 50).forEach(t => {
         const env = envelopes.find(e => e.id === t.envelope_id);
         const name = env ? env.name : t.envelope_id;
         const isSpend = t.type === 'spend';
@@ -618,16 +643,54 @@
         div.className = 'envelope-card';
         div.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <div>
-              <div style="font-weight:600;">${name}</div>
-              <div style="font-size:0.85rem;color:var(--muted);">${t.date} · ${t.note || t.type}</div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div style="width:12px;height:12px;border-radius:50%;background:${env ? env.color : '#94a3b8'};"></div>
+              <div>
+                <div style="font-weight:600;">${name}</div>
+                <div style="font-size:0.85rem;color:var(--muted);">${t.date} · ${t.note || t.type}</div>
+              </div>
             </div>
             <div style="font-weight:700;color:${color};">${sign}${formatMoney(t.amount)}</div>
           </div>
         `;
-        list.appendChild(div);
+        container.appendChild(div);
       });
     }
+  
+    function populateFilterDropdown() {
+      const sel = $('filter-envelope');
+      if (!sel) return;
+      // Keep the first "All Envelopes" option
+      while (sel.options.length > 1) sel.remove(1);
+      envelopes.forEach(e => {
+        const opt = document.createElement('option');
+        opt.value = e.id;
+        opt.textContent = e.name;
+        sel.appendChild(opt);
+      });
+    }
+  
+    window.applyFilters = function() {
+      const envId = $('filter-envelope')?.value || '';
+      const from = $('filter-from')?.value || '';
+      const to = $('filter-to')?.value || '';
+  
+      filteredTransactions = transactions.filter(t => {
+        if (envId && t.envelope_id !== envId) return false;
+        if (from && t.date < from) return false;
+        if (to && t.date > to) return false;
+        return true;
+      });
+      renderTransactions();
+    };
+  
+    window.clearFilters = function() {
+      if ($('filter-envelope')) $('filter-envelope').value = '';
+      if ($('filter-from')) $('filter-from').value = '';
+      if ($('filter-to')) $('filter-to').value = '';
+      filteredTransactions = [...transactions];
+      renderTransactions();
+    };
   
     function renderReports() {
       const spends = transactions.filter(t => t.type === 'spend');
@@ -650,7 +713,10 @@
       Object.entries(byEnv).forEach(([id, amt]) => {
         const env = envelopes.find(e => e.id === id);
         html += `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #334155;">
-          <span>${env ? env.name : id}</span>
+          <span style="display:flex;align-items:center;gap:8px;">
+            <span style="width:12px;height:12px;border-radius:50%;background:${env ? env.color : '#94a3b8'};"></span>
+            ${env ? env.name : id}
+          </span>
           <strong>${formatMoney(amt)}</strong>
         </div>`;
       });
@@ -680,7 +746,8 @@
       $(id)?.classList.remove('show');
     };
   
-    window.openTransactionModal = function() {
+    // Now accepts optional envelopeId so clicking an envelope pre-selects it
+    window.openTransactionModal = function(preselectId = null) {
       closeModal('modal-actions');
       const sel = $('txn-envelope');
       const selTo = $('txn-to-envelope');
@@ -692,6 +759,8 @@
         sel.innerHTML += `<option value="${e.id}">${e.name}</option>`;
         selTo.innerHTML += `<option value="${e.id}">${e.name}</option>`;
       });
+  
+      if (preselectId) sel.value = preselectId;
   
       $('txn-type').value = 'spend';
       $('txn-amount').value = '';
@@ -709,8 +778,8 @@
   
     $('txn-type')?.addEventListener('change', updateTxnForm);
     function updateTxnForm() {
-      const type = $('txn-type').value;
-      $('txn-to-group').classList.toggle('hidden', type !== 'transfer');
+      const type = $('txn-type')?.value;
+      $('txn-to-group')?.classList.toggle('hidden', type !== 'transfer');
     }
   
     // Save Transaction
@@ -729,7 +798,6 @@
       const env = envelopes.find(e => e.id === envelopeId);
       if (!env) return;
   
-      // Update local balances
       if (type === 'spend') {
         env.current = Math.max(0, env.current - amount);
       } else if (type === 'fill') {
@@ -745,7 +813,6 @@
       const date = new Date().toISOString().slice(0, 10);
   
       try {
-        // Append transaction
         await gapi.client.sheets.spreadsheets.values.append({
           spreadsheetId: SPREADSHEET_ID,
           range: 'Transactions!A:G',
@@ -753,7 +820,6 @@
           resource: { values: [[id, date, envelopeId, type, amount, note, 'User']] }
         });
   
-        // Update envelope balances
         const values = envelopes.map(e => [e.id, e.name, e.budgeted, e.current, e.order, e.color]);
         await gapi.client.sheets.spreadsheets.values.update({
           spreadsheetId: SPREADSHEET_ID,
@@ -797,11 +863,9 @@
         await loadData();
       } catch (err) {
         alert('Error creating envelope: ' + err.message);
-        console.error(err);
       }
     });
   
-    // High-five celebration
     function showHighFive() {
       const overlay = $('highfive-overlay');
       if (overlay) {
@@ -810,7 +874,7 @@
       }
     }
   
-    console.log("Full app script ready");
+    console.log("Updated app script ready");
   </script>
 </body>
 </html>
