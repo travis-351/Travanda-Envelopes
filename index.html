@@ -680,44 +680,89 @@
         return t.type === 'spend' ? sum - t.amount : sum + t.amount;
       }, 0);
     
-     // Multi-select filter UI using checkboxes (much clearer)
+      // Get currently selected envelopes for the summary text
+      const sel = document.getElementById('filter-envelope');
+      let selectedNames = [];
+      if (sel) {
+        selectedNames = Array.from(sel.selectedOptions)
+          .map(o => o.text)
+          .filter(t => t !== 'All Envelopes');
+      }
+      const from = $('filter-from')?.value || '';
+      const to = $('filter-to')?.value || '';
+    
+      let filterSummary = 'Showing: ';
+      if (selectedNames.length === 0) {
+        filterSummary += 'All Envelopes';
+      } else {
+        filterSummary += selectedNames.join(', ');
+      }
+      if (from || to) {
+        filterSummary += ` • ${from || '…'} → ${to || '…'}`;
+      }
+    
+      // Filter UI
       let filterHtml = `
-        <div style="background:var(--card);padding:14px;border-radius:12px;margin-bottom:14px;border:1px solid #334155;">
+        <div style="background:var(--card);padding:16px;border-radius:14px;margin-bottom:16px;border:1px solid #334155;">
           
-          <div style="margin-bottom:12px;">
-            <div style="font-size:0.85rem;color:var(--muted);margin-bottom:8px;">Filter by Envelopes</div>
-            <div id="envelope-checkboxes" style="display:flex;flex-direction:column;gap:8px;max-height:180px;overflow-y:auto;">
-              <!-- checkboxes will be inserted here -->
+          <!-- Envelope multi-select dropdown -->
+          <div style="margin-bottom:14px;">
+            <label style="font-size:0.85rem;color:var(--muted);display:block;margin-bottom:6px;">
+              Filter by Envelopes
+            </label>
+            <select id="filter-envelope" multiple 
+                    style="width:100%;padding:10px;border-radius:10px;background:#1e293b;border:1px solid #475569;color:var(--text);min-height:42px;">
+              <option value="">All Envelopes</option>
+            </select>
+            <div style="font-size:0.75rem;color:var(--muted);margin-top:5px;">
+              Tip: On phone, tap and hold or use the selection controls to choose multiple
             </div>
           </div>
-      
-          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-            <input type="date" id="filter-from" style="flex:1;min-width:130px;" />
-            <input type="date" id="filter-to" style="flex:1;min-width:130px;" />
+    
+          <!-- Date range -->
+          <div style="display:flex;gap:12px;margin-bottom:14px;">
+            <div style="flex:1;">
+              <label style="font-size:0.85rem;color:var(--muted);display:block;margin-bottom:6px;">From</label>
+              <input type="date" id="filter-from" style="width:100%;">
+            </div>
+            <div style="flex:1;">
+              <label style="font-size:0.85rem;color:var(--muted);display:block;margin-bottom:6px;">To</label>
+              <input type="date" id="filter-to" style="width:100%;">
+            </div>
           </div>
-      
-          <div style="display:flex;gap:10px;margin-bottom:12px;">
-            <button class="secondary" style="flex:1;padding:10px;" onclick="applyFilters()">Apply Filters</button>
-            <button class="secondary" style="flex:1;padding:10px;" onclick="clearFilters()">Clear</button>
+    
+          <!-- Buttons -->
+          <div style="display:flex;gap:10px;margin-bottom:14px;">
+            <button class="secondary" style="flex:1;padding:12px;" onclick="applyFilters()">Apply Filters</button>
+            <button class="secondary" style="flex:1;padding:12px;" onclick="clearFilters()">Clear</button>
           </div>
-      
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.95rem;">
-            <span style="color:var(--muted);">Filtered total</span>
-            <strong style="font-size:1.1rem;">${formatMoney(filteredTotal)}</strong>
+    
+          <!-- Filtered total -->
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="color:var(--muted);font-size:0.95rem;">Filtered total</span>
+            <strong style="font-size:1.15rem;">${formatMoney(filteredTotal)}</strong>
           </div>
+        </div>
+    
+        <!-- Currently applied filters summary -->
+        <div style="font-size:0.85rem;color:var(--muted);margin-bottom:12px;padding:0 4px;">
+          ${filterSummary}
         </div>
       `;
     
       list.innerHTML = filterHtml;
     
-      // Populate multi-select
+      // Re-populate the dropdown and restore previous selections if possible
       populateFilterDropdown();
     
       const container = document.createElement('div');
       list.appendChild(container);
     
       if (filteredTransactions.length === 0) {
-        container.innerHTML = '<p style="color:var(--muted);text-align:center;padding:40px 0;">No transactions match the filters</p>';
+        container.innerHTML = `
+          <p style="color:var(--muted);text-align:center;padding:40px 0;">
+            No transactions match the current filters
+          </p>`;
         return;
       }
     
