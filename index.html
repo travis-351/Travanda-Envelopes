@@ -334,7 +334,7 @@
       </section>
 
       <!-- Reports View -->
-      <section id="view-reports" class="hidden">
+      <!-- <section id="view-reports" class="hidden">
         <div class="report-card">
           <h3 style="margin-bottom:10px;">This Month Overview</h3>
           <div id="report-summary"></div>
@@ -343,7 +343,7 @@
           <h3 style="margin-bottom:10px;">Spending by Envelope</h3>
           <div id="report-by-envelope"></div>
         </div>
-      </section>
+      </section> -->
     </main>
 
     <!-- Bottom Nav -->
@@ -356,10 +356,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
         Activity
       </button>
-      <button data-view="reports">
+      <!-- <button data-view="reports">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
         Reports
-      </button>
+      </button> -->
     </nav>
 
     <button class="fab" id="fab">+</button>
@@ -645,23 +645,27 @@
         return t.type === 'spend' ? sum - t.amount : sum + t.amount;
       }, 0);
     
-      // Multi-select filter UI
+     // Multi-select filter UI using checkboxes (much clearer)
       let filterHtml = `
         <div style="background:var(--card);padding:14px;border-radius:12px;margin-bottom:14px;border:1px solid #334155;">
-          <div style="margin-bottom:10px;">
-            <label style="font-size:0.85rem;color:var(--muted);display:block;margin-bottom:6px;">Envelopes (hold Ctrl/Cmd to select multiple)</label>
-            <select id="filter-envelope" multiple size="4" style="width:100%;min-height:90px;">
-              <option value="">All Envelopes</option>
-            </select>
+          
+          <div style="margin-bottom:12px;">
+            <div style="font-size:0.85rem;color:var(--muted);margin-bottom:8px;">Filter by Envelopes</div>
+            <div id="envelope-checkboxes" style="display:flex;flex-direction:column;gap:8px;max-height:180px;overflow-y:auto;">
+              <!-- checkboxes will be inserted here -->
+            </div>
           </div>
+      
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
             <input type="date" id="filter-from" style="flex:1;min-width:130px;" />
             <input type="date" id="filter-to" style="flex:1;min-width:130px;" />
           </div>
+      
           <div style="display:flex;gap:10px;margin-bottom:12px;">
             <button class="secondary" style="flex:1;padding:10px;" onclick="applyFilters()">Apply Filters</button>
             <button class="secondary" style="flex:1;padding:10px;" onclick="clearFilters()">Clear</button>
           </div>
+      
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.95rem;">
             <span style="color:var(--muted);">Filtered total</span>
             <strong style="font-size:1.1rem;">${formatMoney(filteredTotal)}</strong>
@@ -711,51 +715,80 @@
     }
   
     function populateFilterDropdown() {
-      const sel = $('filter-envelope');
-      if (!sel) return;
+      const container = $('envelope-checkboxes');
+      if (!container) return;
     
-      // Clear existing options except the first "All"
-      while (sel.options.length > 1) sel.remove(1);
+      container.innerHTML = '';
+    
+      // "All" option
+      const allLabel = document.createElement('label');
+      allLabel.style.display = 'flex';
+      allLabel.style.alignItems = 'center';
+      allLabel.style.gap = '8px';
+      allLabel.innerHTML = `
+        <input type="checkbox" id="filter-all" checked onchange="toggleAllEnvelopes(this)">
+        <span>All Envelopes</span>
+      `;
+      container.appendChild(allLabel);
     
       envelopes.forEach(e => {
-        const opt = document.createElement('option');
-        opt.value = e.id;
-        opt.textContent = e.name;
-        sel.appendChild(opt);
+        const label = document.createElement('label');
+        label.style.display = 'flex';
+        label.style.alignItems = 'center';
+        label.style.gap = '8px';
+        label.innerHTML = `
+          <input type="checkbox" class="env-filter-cb" value="${e.id}" onchange="updateAllCheckbox()">
+          <span style="display:flex;align-items:center;gap:6px;">
+            <span style="width:12px;height:12px;border-radius:3px;background:${e.color};"></span>
+            ${e.name}
+          </span>
+        `;
+        container.appendChild(label);
       });
     }
     
+    window.toggleAllEnvelopes = function(checkbox) {
+      document.querySelectorAll('.env-filter-cb').forEach(cb => {
+        cb.checked = checkbox.checked;
+      });
+    };
+    
+    window.updateAllCheckbox = function() {
+      const allCb = $('filter-all');
+      const boxes = document.querySelectorAll('.env-filter-cb');
+      const checkedCount = Array.from(boxes).filter(cb => cb.checked).length;
+      allCb.checked = checkedCount === boxes.length;
+      allCb.indeterminate = checkedCount > 0 && checkedCount < boxes.length;
+    };
+
     window.applyFilters = function() {
-      const sel = $('filter-envelope');
-      const selected = Array.from(sel.selectedOptions).map(o => o.value).filter(v => v !== '');
+      const checked = Array.from(document.querySelectorAll('.env-filter-cb:checked')).map(cb => cb.value);
       const from = $('filter-from')?.value || '';
       const to = $('filter-to')?.value || '';
     
       filteredTransactions = transactions.filter(t => {
-        // Multi-envelope filter
-        if (selected.length > 0 && !selected.includes(t.envelope_id)) return false;
+        if (checked.length > 0 && !checked.includes(t.envelope_id)) return false;
         if (from && t.date < from) return false;
         if (to && t.date > to) return false;
         return true;
       });
     
       renderTransactions();
-      renderReports();          // ← also update the Reports tab
     };
     
     window.clearFilters = function() {
-      const sel = $('filter-envelope');
-      if (sel) {
-        Array.from(sel.options).forEach(o => o.selected = false);
-        sel.options[0].selected = true; // select "All Envelopes"
+      document.querySelectorAll('.env-filter-cb').forEach(cb => cb.checked = false);
+      const allCb = $('filter-all');
+      if (allCb) {
+        allCb.checked = true;
+        allCb.indeterminate = false;
       }
       if ($('filter-from')) $('filter-from').value = '';
       if ($('filter-to')) $('filter-to').value = '';
       filteredTransactions = [...transactions];
       renderTransactions();
-      renderReports();
     };
-  
+    
     // ---------- Reports with month-by-month chart ----------
     function renderReports() {
       const spends = filteredTransactions.filter(t => t.type === 'spend');
