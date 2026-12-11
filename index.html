@@ -458,6 +458,33 @@
   
     function $(id) { return document.getElementById(id); }
     function formatMoney(n) { return '$' + (parseFloat(n) || 0).toFixed(2); }
+
+    // ---------- Stay signed-in helpers ----------
+    function saveToken(tokenResponse) {
+      const expiresAt = Date.now() + (tokenResponse.expires_in * 1000) - 60000; // 1 min safety margin
+      localStorage.setItem('gb_token', JSON.stringify({
+        access_token: tokenResponse.access_token,
+        expires_at: expiresAt
+      }));
+    }
+
+    function loadSavedToken() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('gb_token'));
+        if (!saved || !saved.access_token || !saved.expires_at) return null;
+        if (Date.now() > saved.expires_at) {
+          localStorage.removeItem('gb_token');
+          return null;
+        }
+        return saved.access_token;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function clearSavedToken() {
+      localStorage.removeItem('gb_token');
+    }
   
     // ---------- Google Libraries ----------
     function onLibrariesReady() {
@@ -511,6 +538,13 @@
           showStatus('Sign-in failed: ' + resp.error);
           return;
         }
+
+        // Save the token so we stay signed in
+        saveToken(resp);
+
+        // Set the token for gapi
+        gapi.client.setToken(resp);
+
         $('auth-screen').classList.add('hidden');
         $('app').classList.remove('hidden');
         showStatus('');
@@ -525,6 +559,7 @@
         google.accounts.oauth2.revoke(token.access_token);
         gapi.client.setToken('');
       }
+      clearSavedToken();               // ← clear saved token
       $('app').classList.add('hidden');
       $('auth-screen').classList.remove('hidden');
       showStatus('Signed out');
@@ -1016,6 +1051,27 @@
         setTimeout(() => overlay.classList.remove('show'), 1800);
       }
     }
+
+    // ---------- Auto sign-in if we have a valid saved token ----------
+    window.addEventListener('load', async () => {
+      // Wait a moment for Google libraries to finish loading
+      setTimeout(async () => {
+        const savedToken = loadSavedToken();
+        if (savedToken && gapiReady && gisReady) {
+          try {
+            gapi.client.setToken({ access_token: savedToken });
+            $('auth-screen').classList.add('hidden');
+            $('app').classList.remove('hidden');
+            showStatus('');
+            await loadData();
+            console.log('Auto signed-in with saved token');
+          } catch (err) {
+            console.log('Saved token failed, showing login screen');
+            clearSavedToken();
+          }
+        }
+      }, 800);
+    });
   
     console.log("Compressed + chart version ready");
   </script>
