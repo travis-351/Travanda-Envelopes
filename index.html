@@ -195,15 +195,20 @@
 
     .btn-row { display: flex; gap: 10px; margin-top: 8px; }
     button.primary {
-      flex: 1;
       background: var(--accent);
       color: #0f172a;
       border: none;
       border-radius: 12px;
-      padding: 14px;
+      padding: 14px 24px;
       font-weight: 600;
       font-size: 1rem;
       cursor: pointer;
+    }
+    
+    #authorize_button {
+      width: 240px;
+      max-width: 90%;
+      flex: none;          /* this stops the button from stretching tall */
     }
     button.secondary {
       flex: 1;
@@ -298,21 +303,11 @@
   <!-- Auth Screen -->
   <div id="auth-screen">
     <div class="emoji">🦊🦦</div>
-    <h1>Envelope Budget</h1>
+    <h1>Travanda Envelopes</h1>
     <p>Sign in with the Google account that has access to your private budget sheet.</p>
     <button id="authorize_button" class="primary" style="width: 220px; padding: 13px;">Sign in with Google</button>
     <p id="auth-error" style="color: var(--danger); font-size: 0.9rem; min-height: 1.2em;"></p>
   </div>
-  
-  #authorize_button {
-    flex: none !important;     /* prevents it from stretching */
-    height: auto !important;
-    padding: 14px 24px !important;
-    width: 240px;
-    max-width: 90%;
-    border-radius: 12px;
-    font-size: 1rem;
-  }
 
   <!-- Main App -->
   <div id="app" class="hidden">
