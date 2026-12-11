@@ -408,8 +408,9 @@
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://apis.google.com/js/api.js" async defer></script>
 
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script>
-    console.log("Full app script loading...");
+    console.log("Compressed + chart version loading...");
   
     // ========== CONFIG - REPLACE WITH YOUR REAL VALUES ==========
     const CLIENT_ID = '52624255049-dni92iofo94sd3k5320fd4j05ddp8jg3.apps.googleusercontent.com';
@@ -423,6 +424,7 @@
     let envelopes = [];
     let transactions = [];
     let filteredTransactions = [];
+    let spendChart = null;
   
     function showStatus(msg) {
       const el = document.getElementById('auth-error');
@@ -559,7 +561,7 @@
       if (el) el.textContent = formatMoney(total);
     }
   
-    // ---------- Render Envelopes (with color icons + click to add transaction) ----------
+    // ---------- Render Envelopes (shorter + folder icons + horizontal amounts) ----------
     function renderEnvelopes() {
       const list = $('envelope-list');
       if (!list) return;
@@ -579,38 +581,50 @@
         const card = document.createElement('div');
         card.className = 'envelope-card';
         card.style.cursor = 'pointer';
-        card.onclick = () => openTransactionModal(env.id);   // Click envelope → add transaction
+        card.style.padding = '12px 14px';          // shorter
+        card.onclick = () => openTransactionModal(env.id);
+  
+        // Simple folder SVG icon colored with env.color
+        const folderIcon = `
+          <svg width="22" height="18" viewBox="0 0 24 20" fill="${env.color}">
+            <path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+          </svg>
+        `;
   
         card.innerHTML = `
-          <div class="env-header">
-            <div style="display:flex;align-items:center;gap:10px;">
-              <div style="width:18px;height:18px;border-radius:50%;background:${env.color};flex-shrink:0;"></div>
-              <div class="env-name">${env.name}</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+              ${folderIcon}
+              <div class="env-name" style="font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${env.name}</div>
             </div>
-            <div class="env-amounts">
-              <div class="current">${formatMoney(env.current)}</div>
-              <div class="budgeted">of ${formatMoney(env.budgeted)}</div>
+            <div style="text-align:right;flex-shrink:0;">
+              <span style="font-weight:700;font-size:1.05rem;">${formatMoney(env.current)}</span>
+              <span style="color:var(--muted);font-size:0.85rem;margin-left:6px;">/ ${formatMoney(env.budgeted)}</span>
             </div>
           </div>
-          <div class="progress">
+          <div class="progress" style="margin-top:8px;margin-bottom:0;">
             <div class="progress-bar" style="width:${pct}%;background:${barColor}"></div>
           </div>
-          <div class="status">${pct.toFixed(0)}% remaining</div>
         `;
         list.appendChild(card);
       });
     }
   
-    // ---------- Render Transactions (with filters) ----------
+    // ---------- Render Transactions + filtered total ----------
     function renderTransactions() {
       const list = $('transaction-list');
       if (!list) return;
       list.innerHTML = '';
   
-      // Filter UI
+      // Calculate filtered total
+      const filteredTotal = filteredTransactions.reduce((sum, t) => {
+        return t.type === 'spend' ? sum - t.amount : sum + t.amount;
+      }, 0);
+  
+      // Filter UI + total
       let filterHtml = `
-        <div style="background:var(--card);padding:14px;border-radius:12px;margin-bottom:16px;border:1px solid #334155;">
-          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <div style="background:var(--card);padding:14px;border-radius:12px;margin-bottom:14px;border:1px solid #334155;">
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
             <select id="filter-envelope" style="flex:1;min-width:140px;">
               <option value="">All Envelopes</option>
             </select>
@@ -618,6 +632,10 @@
             <input type="date" id="filter-to" style="flex:1;min-width:130px;" />
             <button class="secondary" style="padding:10px 14px;" onclick="applyFilters()">Filter</button>
             <button class="secondary" style="padding:10px 14px;" onclick="clearFilters()">Clear</button>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.95rem;">
+            <span style="color:var(--muted);">Filtered total</span>
+            <strong style="font-size:1.1rem;">${formatMoney(filteredTotal)}</strong>
           </div>
         </div>
       `;
@@ -632,7 +650,7 @@
         return;
       }
   
-      filteredTransactions.slice(0, 50).forEach(t => {
+      filteredTransactions.slice(0, 60).forEach(t => {
         const env = envelopes.find(e => e.id === t.envelope_id);
         const name = env ? env.name : t.envelope_id;
         const isSpend = t.type === 'spend';
@@ -641,13 +659,16 @@
   
         const div = document.createElement('div');
         div.className = 'envelope-card';
+        div.style.padding = '12px 14px';
         div.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <div style="display:flex;align-items:center;gap:10px;">
-              <div style="width:12px;height:12px;border-radius:50%;background:${env ? env.color : '#94a3b8'};"></div>
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+              <svg width="16" height="14" viewBox="0 0 24 20" fill="${env ? env.color : '#94a3b8'}">
+                <path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+              </svg>
               <div>
-                <div style="font-weight:600;">${name}</div>
-                <div style="font-size:0.85rem;color:var(--muted);">${t.date} · ${t.note || t.type}</div>
+                <div style="font-weight:600;font-size:0.95rem;">${name}</div>
+                <div style="font-size:0.8rem;color:var(--muted);">${t.date} · ${t.note || t.type}</div>
               </div>
             </div>
             <div style="font-weight:700;color:${color};">${sign}${formatMoney(t.amount)}</div>
@@ -660,7 +681,6 @@
     function populateFilterDropdown() {
       const sel = $('filter-envelope');
       if (!sel) return;
-      // Keep the first "All Envelopes" option
       while (sel.options.length > 1) sel.remove(1);
       envelopes.forEach(e => {
         const opt = document.createElement('option');
@@ -692,6 +712,7 @@
       renderTransactions();
     };
   
+    // ---------- Reports with month-by-month chart ----------
     function renderReports() {
       const spends = transactions.filter(t => t.type === 'spend');
       const totalSpent = spends.reduce((s, t) => s + t.amount, 0);
@@ -699,30 +720,76 @@
       const summary = $('report-summary');
       if (summary) {
         summary.innerHTML = `
-          <p>Total spent: <strong>${formatMoney(totalSpent)}</strong></p>
-          <p style="margin-top:8px;color:var(--muted);font-size:0.9rem;">${spends.length} transactions</p>
+          <p>Total spent (all time): <strong>${formatMoney(totalSpent)}</strong></p>
+          <p style="margin-top:6px;color:var(--muted);font-size:0.9rem;">${spends.length} transactions</p>
         `;
       }
   
-      const byEnv = {};
+      // Build month → envelope → amount data
+      const monthMap = {}; // { "2026-12": { envId: amount, ... } }
       spends.forEach(t => {
-        byEnv[t.envelope_id] = (byEnv[t.envelope_id] || 0) + t.amount;
+        const month = t.date.slice(0, 7); // YYYY-MM
+        if (!monthMap[month]) monthMap[month] = {};
+        monthMap[month][t.envelope_id] = (monthMap[month][t.envelope_id] || 0) + t.amount;
       });
   
-      let html = '';
-      Object.entries(byEnv).forEach(([id, amt]) => {
-        const env = envelopes.find(e => e.id === id);
-        html += `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #334155;">
-          <span style="display:flex;align-items:center;gap:8px;">
-            <span style="width:12px;height:12px;border-radius:50%;background:${env ? env.color : '#94a3b8'};"></span>
-            ${env ? env.name : id}
-          </span>
-          <strong>${formatMoney(amt)}</strong>
-        </div>`;
+      const months = Object.keys(monthMap).sort();
+      const envIds = envelopes.map(e => e.id);
+  
+      // Create or update chart
+      const canvasContainer = $('report-by-envelope');
+      if (!canvasContainer) return;
+  
+      // Clear previous content and add canvas
+      canvasContainer.innerHTML = `
+        <div style="margin-bottom:12px;font-weight:600;">Month-by-month spend by envelope</div>
+        <canvas id="spendChart" height="260"></canvas>
+      `;
+  
+      const ctx = document.getElementById('spendChart').getContext('2d');
+  
+      // Destroy old chart if it exists
+      if (spendChart) {
+        spendChart.destroy();
+      }
+  
+      const datasets = envelopes.map(env => {
+        return {
+          label: env.name,
+          data: months.map(m => monthMap[m][env.id] || 0),
+          backgroundColor: env.color,
+          borderRadius: 4
+        };
       });
   
-      const byEnvEl = $('report-by-envelope');
-      if (byEnvEl) byEnvEl.innerHTML = html || '<p style="color:var(--muted);">No spending yet</p>';
+      spendChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: months,
+          datasets: datasets
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: { color: '#e2e8f0', boxWidth: 12, padding: 12 }
+            }
+          },
+          scales: {
+            x: {
+              stacked: true,
+              ticks: { color: '#94a3b8' },
+              grid: { color: '#334155' }
+            },
+            y: {
+              stacked: true,
+              ticks: { color: '#94a3b8' },
+              grid: { color: '#334155' }
+            }
+          }
+        }
+      });
     }
   
     // ---------- Navigation ----------
@@ -746,7 +813,6 @@
       $(id)?.classList.remove('show');
     };
   
-    // Now accepts optional envelopeId so clicking an envelope pre-selects it
     window.openTransactionModal = function(preselectId = null) {
       closeModal('modal-actions');
       const sel = $('txn-envelope');
@@ -874,7 +940,7 @@
       }
     }
   
-    console.log("Updated app script ready");
+    console.log("Compressed + chart version ready");
   </script>
 </body>
 </html>
