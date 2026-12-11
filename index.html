@@ -303,6 +303,16 @@
     <button id="authorize_button" class="primary" style="width: 220px; padding: 13px;">Sign in with Google</button>
     <p id="auth-error" style="color: var(--danger); font-size: 0.9rem; min-height: 1.2em;"></p>
   </div>
+  
+  #authorize_button {
+    flex: none !important;     /* prevents it from stretching */
+    height: auto !important;
+    padding: 14px 24px !important;
+    width: 240px;
+    max-width: 90%;
+    border-radius: 12px;
+    font-size: 1rem;
+  }
 
   <!-- Main App -->
   <div id="app" class="hidden">
