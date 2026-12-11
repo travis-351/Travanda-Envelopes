@@ -639,23 +639,28 @@
       const list = $('transaction-list');
       if (!list) return;
       list.innerHTML = '';
-  
+    
       // Calculate filtered total
       const filteredTotal = filteredTransactions.reduce((sum, t) => {
         return t.type === 'spend' ? sum - t.amount : sum + t.amount;
       }, 0);
-  
-      // Filter UI + total
+    
+      // Multi-select filter UI
       let filterHtml = `
         <div style="background:var(--card);padding:14px;border-radius:12px;margin-bottom:14px;border:1px solid #334155;">
-          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
-            <select id="filter-envelope" style="flex:1;min-width:140px;">
+          <div style="margin-bottom:10px;">
+            <label style="font-size:0.85rem;color:var(--muted);display:block;margin-bottom:6px;">Envelopes (hold Ctrl/Cmd to select multiple)</label>
+            <select id="filter-envelope" multiple size="4" style="width:100%;min-height:90px;">
               <option value="">All Envelopes</option>
             </select>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
             <input type="date" id="filter-from" style="flex:1;min-width:130px;" />
             <input type="date" id="filter-to" style="flex:1;min-width:130px;" />
-            <button class="secondary" style="padding:10px 14px;" onclick="applyFilters()">Filter</button>
-            <button class="secondary" style="padding:10px 14px;" onclick="clearFilters()">Clear</button>
+          </div>
+          <div style="display:flex;gap:10px;margin-bottom:12px;">
+            <button class="secondary" style="flex:1;padding:10px;" onclick="applyFilters()">Apply Filters</button>
+            <button class="secondary" style="flex:1;padding:10px;" onclick="clearFilters()">Clear</button>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.95rem;">
             <span style="color:var(--muted);">Filtered total</span>
@@ -663,31 +668,34 @@
           </div>
         </div>
       `;
-  
+    
       list.innerHTML = filterHtml;
-  
+    
+      // Populate multi-select
+      populateFilterDropdown();
+    
       const container = document.createElement('div');
       list.appendChild(container);
-  
+    
       if (filteredTransactions.length === 0) {
         container.innerHTML = '<p style="color:var(--muted);text-align:center;padding:40px 0;">No transactions match the filters</p>';
         return;
       }
-  
+    
       filteredTransactions.slice(0, 60).forEach(t => {
         const env = envelopes.find(e => e.id === t.envelope_id);
         const name = env ? env.name : t.envelope_id;
         const isSpend = t.type === 'spend';
         const color = isSpend ? 'var(--danger)' : 'var(--success)';
         const sign = isSpend ? '−' : '+';
-  
+    
         const div = document.createElement('div');
         div.className = 'envelope-card';
         div.style.padding = '12px 14px';
         div.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-              <svg width="22" height="18" viewBox="0 0 24 24" fill="${env.color}">
+              <svg width="16" height="14" viewBox="0 0 24 24" fill="${env ? env.color : '#94a3b8'}">
                 <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/>
               </svg>
               <div>
@@ -705,7 +713,10 @@
     function populateFilterDropdown() {
       const sel = $('filter-envelope');
       if (!sel) return;
+    
+      // Clear existing options except the first "All"
       while (sel.options.length > 1) sel.remove(1);
+    
       envelopes.forEach(e => {
         const opt = document.createElement('option');
         opt.value = e.id;
@@ -713,32 +724,41 @@
         sel.appendChild(opt);
       });
     }
-  
+    
     window.applyFilters = function() {
-      const envId = $('filter-envelope')?.value || '';
+      const sel = $('filter-envelope');
+      const selected = Array.from(sel.selectedOptions).map(o => o.value).filter(v => v !== '');
       const from = $('filter-from')?.value || '';
       const to = $('filter-to')?.value || '';
-  
+    
       filteredTransactions = transactions.filter(t => {
-        if (envId && t.envelope_id !== envId) return false;
+        // Multi-envelope filter
+        if (selected.length > 0 && !selected.includes(t.envelope_id)) return false;
         if (from && t.date < from) return false;
         if (to && t.date > to) return false;
         return true;
       });
+    
       renderTransactions();
+      renderReports();          // ← also update the Reports tab
     };
-  
+    
     window.clearFilters = function() {
-      if ($('filter-envelope')) $('filter-envelope').value = '';
+      const sel = $('filter-envelope');
+      if (sel) {
+        Array.from(sel.options).forEach(o => o.selected = false);
+        sel.options[0].selected = true; // select "All Envelopes"
+      }
       if ($('filter-from')) $('filter-from').value = '';
       if ($('filter-to')) $('filter-to').value = '';
       filteredTransactions = [...transactions];
       renderTransactions();
+      renderReports();
     };
   
     // ---------- Reports with month-by-month chart ----------
     function renderReports() {
-      const spends = transactions.filter(t => t.type === 'spend');
+      const spends = filteredTransactions.filter(t => t.type === 'spend');
       const totalSpent = spends.reduce((s, t) => s + t.amount, 0);
   
       const summary = $('report-summary');
