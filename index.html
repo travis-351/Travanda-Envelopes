@@ -673,94 +673,106 @@
     function renderTransactions() {
       const list = $('transaction-list');
       if (!list) return;
-      list.innerHTML = '';
     
       // Calculate filtered total
       const filteredTotal = filteredTransactions.reduce((sum, t) => {
         return t.type === 'spend' ? sum - t.amount : sum + t.amount;
       }, 0);
     
-      // Get currently selected envelopes for the summary text
-      const sel = document.getElementById('filter-envelope');
-      let selectedNames = [];
-      if (sel) {
-        selectedNames = Array.from(sel.selectedOptions)
-          .map(o => o.text)
-          .filter(t => t !== 'All Envelopes');
-      }
-      const from = $('filter-from')?.value || '';
-      const to = $('filter-to')?.value || '';
+      // Build the filter summary text
+      let summaryParts = [];
+      
+      // We will store selected values on the window so they survive re-renders
+      const selectedIds = window.currentFilterEnvelopes || [];
+      const fromDate = window.currentFilterFrom || '';
+      const toDate = window.currentFilterTo || '';
     
-      let filterSummary = 'Showing: ';
-      if (selectedNames.length === 0) {
-        filterSummary += 'All Envelopes';
+      if (selectedIds.length === 0) {
+        summaryParts.push('All Envelopes');
       } else {
-        filterSummary += selectedNames.join(', ');
-      }
-      if (from || to) {
-        filterSummary += ` • ${from || '…'} → ${to || '…'}`;
+        const names = selectedIds.map(id => {
+          const env = envelopes.find(e => e.id === id);
+          return env ? env.name : id;
+        });
+        summaryParts.push(names.join(', '));
       }
     
-      // Filter UI
-      let filterHtml = `
+      if (fromDate || toDate) {
+        summaryParts.push(`${fromDate || '…'} → ${toDate || '…'}`);
+      }
+    
+      const filterSummary = 'Showing: ' + summaryParts.join(' • ');
+    
+      // Build the HTML
+      list.innerHTML = `
         <div style="background:var(--card);padding:16px;border-radius:14px;margin-bottom:16px;border:1px solid #334155;">
           
-          <!-- Envelope multi-select dropdown -->
-          <div style="margin-bottom:14px;">
+          <!-- Envelope Multi-select -->
+          <div style="margin-bottom:16px;">
             <label style="font-size:0.85rem;color:var(--muted);display:block;margin-bottom:6px;">
               Filter by Envelopes
             </label>
-            <select id="filter-envelope" multiple 
-                    style="width:100%;padding:10px;border-radius:10px;background:#1e293b;border:1px solid #475569;color:var(--text);min-height:42px;">
+            <select id="filter-envelope" multiple
+              style="width:100%; padding:11px; border-radius:10px; background:#1e293b; 
+                     border:1px solid #475569; color:var(--text); min-height:48px; font-size:0.95rem;">
               <option value="">All Envelopes</option>
             </select>
-            <div style="font-size:0.75rem;color:var(--muted);margin-top:5px;">
-              Tip: On phone, tap and hold or use the selection controls to choose multiple
-            </div>
           </div>
     
-          <!-- Date range -->
-          <div style="display:flex;gap:12px;margin-bottom:14px;">
-            <div style="flex:1;">
+          <!-- Date Range -->
+          <div style="display:flex; gap:12px; margin-bottom:16px;">
+            <div style="flex:1; min-width:0;">
               <label style="font-size:0.85rem;color:var(--muted);display:block;margin-bottom:6px;">From</label>
-              <input type="date" id="filter-from" style="width:100%;">
+              <input type="date" id="filter-from" style="width:100%; box-sizing:border-box;">
             </div>
-            <div style="flex:1;">
+            <div style="flex:1; min-width:0;">
               <label style="font-size:0.85rem;color:var(--muted);display:block;margin-bottom:6px;">To</label>
-              <input type="date" id="filter-to" style="width:100%;">
+              <input type="date" id="filter-to" style="width:100%; box-sizing:border-box;">
             </div>
           </div>
     
           <!-- Buttons -->
-          <div style="display:flex;gap:10px;margin-bottom:14px;">
-            <button class="secondary" style="flex:1;padding:12px;" onclick="applyFilters()">Apply Filters</button>
-            <button class="secondary" style="flex:1;padding:12px;" onclick="clearFilters()">Clear</button>
+          <div style="display:flex; gap:10px; margin-bottom:14px;">
+            <button class="secondary" style="flex:1; padding:12px;" onclick="applyFilters()">Apply Filters</button>
+            <button class="secondary" style="flex:1; padding:12px;" onclick="clearFilters()">Clear</button>
           </div>
     
-          <!-- Filtered total -->
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="color:var(--muted);font-size:0.95rem;">Filtered total</span>
+          <!-- Total -->
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="color:var(--muted);">Filtered total</span>
             <strong style="font-size:1.15rem;">${formatMoney(filteredTotal)}</strong>
           </div>
         </div>
     
-        <!-- Currently applied filters summary -->
-        <div style="font-size:0.85rem;color:var(--muted);margin-bottom:12px;padding:0 4px;">
+        <!-- Summary of current filters -->
+        <div style="font-size:0.85rem; color:var(--muted); margin-bottom:14px; padding:0 2px;">
           ${filterSummary}
         </div>
       `;
     
-      list.innerHTML = filterHtml;
+      // Populate the multi-select options
+      const select = $('filter-envelope');
+      envelopes.forEach(env => {
+        const opt = document.createElement('option');
+        opt.value = env.id;
+        opt.textContent = env.name;
+        if (selectedIds.includes(env.id)) {
+          opt.selected = true;
+        }
+        select.appendChild(opt);
+      });
     
-      // Re-populate the dropdown and restore previous selections if possible
-      populateFilterDropdown();
+      // Restore date values
+      if (fromDate) $('filter-from').value = fromDate;
+      if (toDate) $('filter-to').value = toDate;
     
+      // Transaction list
       const container = document.createElement('div');
       list.appendChild(container);
     
       if (filteredTransactions.length === 0) {
         container.innerHTML = `
-          <p style="color:var(--muted);text-align:center;padding:40px 0;">
+          <p style="color:var(--muted); text-align:center; padding:40px 0;">
             No transactions match the current filters
           </p>`;
         return;
@@ -777,17 +789,17 @@
         div.className = 'envelope-card';
         div.style.padding = '12px 14px';
         div.innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="display:flex; align-items:center; gap:10px; min-width:0;">
               <svg width="16" height="14" viewBox="0 0 24 24" fill="${env ? env.color : '#94a3b8'}">
                 <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/>
               </svg>
               <div>
-                <div style="font-weight:600;font-size:0.95rem;">${name}</div>
-                <div style="font-size:0.8rem;color:var(--muted);">${t.date} · ${t.note || t.type}</div>
+                <div style="font-weight:600; font-size:0.95rem;">${name}</div>
+                <div style="font-size:0.8rem; color:var(--muted);">${t.date} · ${t.note || t.type}</div>
               </div>
             </div>
-            <div style="font-weight:700;color:${color};">${sign}${formatMoney(t.amount)}</div>
+            <div style="font-weight:700; color:${color};">${sign}${formatMoney(t.amount)}</div>
           </div>
         `;
         container.appendChild(div);
@@ -842,31 +854,38 @@
     };
 
     window.applyFilters = function() {
-      const checked = Array.from(document.querySelectorAll('.env-filter-cb:checked')).map(cb => cb.value);
-      const from = $('filter-from')?.value || '';
-      const to = $('filter-to')?.value || '';
+      const select = $('filter-envelope');
+      const selected = Array.from(select.selectedOptions)
+        .map(o => o.value)
+        .filter(v => v !== '');
+    
+      const from = $('filter-from').value;
+      const to = $('filter-to').value;
+    
+      // Save current filter state so it survives re-renders
+      window.currentFilterEnvelopes = selected;
+      window.currentFilterFrom = from;
+      window.currentFilterTo = to;
     
       filteredTransactions = transactions.filter(t => {
-        if (checked.length > 0 && !checked.includes(t.envelope_id)) return false;
+        if (selected.length > 0 && !selected.includes(t.envelope_id)) return false;
         if (from && t.date < from) return false;
         if (to && t.date > to) return false;
         return true;
       });
     
       renderTransactions();
+      renderReports(); // keep Reports in sync
     };
     
     window.clearFilters = function() {
-      document.querySelectorAll('.env-filter-cb').forEach(cb => cb.checked = false);
-      const allCb = $('filter-all');
-      if (allCb) {
-        allCb.checked = true;
-        allCb.indeterminate = false;
-      }
-      if ($('filter-from')) $('filter-from').value = '';
-      if ($('filter-to')) $('filter-to').value = '';
+      window.currentFilterEnvelopes = [];
+      window.currentFilterFrom = '';
+      window.currentFilterTo = '';
+    
       filteredTransactions = [...transactions];
       renderTransactions();
+      renderReports();
     };
     
     // ---------- Reports with month-by-month chart ----------
